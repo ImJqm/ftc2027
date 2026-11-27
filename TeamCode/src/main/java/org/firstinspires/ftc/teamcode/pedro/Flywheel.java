@@ -21,12 +21,12 @@ public class Flywheel {
     public static double P = 120;
     public static double I = 0.0;
     public static double D = 0.1;
-    public static double F = 13.0;
+    public static double F = 11.7;
 
-    public static double dipThreshold = 60.0;
+    public static double dipThreshold = 50.0;
     public static double recoverTolerance = 20.0;
-    public static double spinupTolerance = 40.0;
-    public static double boostGain = 10.0;
+    public static double spinupTolerance = 20.0;
+    public static double boostGain = 5.0;
     public static double boostMax = 600.0;
     public static double ballDip = 70.0;
 
@@ -61,8 +61,8 @@ public class Flywheel {
         motor0.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
-        motor0.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        motor0.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         applyPIDF();
     }

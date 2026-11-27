@@ -1,9 +1,12 @@
 package org.firstinspires.ftc.teamcode.pedro.teleOP;
 
+import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -12,62 +15,76 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.robotcore.external.Const;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.DataStorage;
+import org.firstinspires.ftc.teamcode.pedro.Flywheel;
 
 @TeleOp(name = "main")
 public class main extends OpMode {
+
+    //Pedro Pathing FOllower
     private Follower follower;
 
-    private IMU imu;
+    //Manager for Panels Telemetry
+    TelemetryManager panelsTelemetry;
 
+    //Angle offset of the robot, used for resetting feild centric during teleop for mechanum drive
     private double angleOffset = 0.0;
 
+    //Whether our turret is on
     boolean turretOn = false;
-    double turretPower = 0.55;
+    //Turret Power
+    //This is a multiplier of the turret's maximum speed
+    double turretPower = Constants.turretPower;
 
+    //Turret Servo
     private Servo turretServo;
 
-    private double servoBlockerStart = 0.0;
-    private double servoBlockerStop = 0.5;
+    // Flywheel for managing PIDF
+    Flywheel flywheel = new Flywheel();
 
-    //Flywheel flywheel = new Flywheel();
-
-    DcMotor turret0;
-    DcMotor turret1;
     DcMotor transfer;
     DcMotor intake;
 
+    //Reverse mode
     boolean reverse = false;
 
+    //Shooting Mode
     boolean shooting = false;
+    
+    double turretStartPosition = Constants.turretStartPosition;
 
-
+    DcMotorSimple.Direction intakeDirection = Constants.intakeDirection;
+    DcMotorSimple.Direction intakeReverseDirection = Constants.otherDirection(Constants.intakeDirection);
+    DcMotorSimple.Direction transferDirection = Constants.transferDirection;
+    DcMotorSimple.Direction transferReverseDirection = Constants.otherDirection(Constants.transferDirection);
 
     @Override
     public void init() {
+
+        //This makes it so every single data requests happens in a single loop rather than asynchronously increasing clock speed
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+        }
+        //Initialize pedro pathing follower, panels telemetry, and flywheel
         follower = Constants.create(hardwareMap);
         follower.update();
 
-        imu = hardwareMap.get(IMU.class, "imu");
+        panelsTelemetry = PanelsTelemetry.INSTANCE.getTelemetry();
 
-        IMU.Parameters parameters = new IMU.Parameters(new RevHubOrientationOnRobot(RevHubOrientationOnRobot.LogoFacingDirection.UP, RevHubOrientationOnRobot.UsbFacingDirection.RIGHT ));
-        imu.initialize(parameters);
+        flywheel.init(hardwareMap);
 
-        //flywheel.init(hardwareMap);
-
-        transfer = hardwareMap.get(DcMotor.class, "transfer0");
-        intake = hardwareMap.get(DcMotor.class, "transfer1");
-        intake.setDirection(DcMotorSimple.Direction.REVERSE);
-
-        turret0 = hardwareMap.get(DcMotor.class, "flywheel0");
-        turret1 = hardwareMap.get(DcMotor.class, "flywheel1");
-        turret0.setDirection(DcMotorSimple.Direction.REVERSE);
-
+        //hardware initialization
+        intake = hardwareMap.get(DcMotor.class, Constants.intake);
+        transfer = hardwareMap.get(DcMotor.class, Constants.transfer);
+        intake.setDirection(intakeDirection);
+        transfer.setDirection(transferDirection);
         turretServo = hardwareMap.get(Servo.class, "turretServo");
-        turretServo.setPosition(0.15);
+        turretServo.setPosition(turretStartPosition);
     }
 
+    //At the end of autonomous, we store our position data in this class, and here we set it so our robot knows where it is
     @Override
     public void start() {
         follower.setPose(DataStorage.autonomousEndPose);
@@ -75,9 +92,10 @@ public class main extends OpMode {
 
     @Override
     public void loop() {
+        //Lock Servo in place
+        turretServo.setPosition(turretStartPosition);
 
-        turretServo.setPosition(0.15);
-
+        // Powers are calculated values for the motors based off of the input we provide
         DrivePowers powers = ManualDrive.fieldCentric(
                 -gamepad2.left_stick_y,
                 -gamepad2.left_stick_x,
@@ -88,13 +106,63 @@ public class main extends OpMode {
 
         ManualDrive.driveOrHold(follower, powers);
 
-        //this SHOULD theoretically reset the mechanum drice train but I can't test it rn so ig well never know
+        //Reset Feild Centric
         if (gamepad2.startWasPressed()) {
             angleOffset = follower.pose().heading();
         }
 
-        follower.update();
+        //toggle turret
+        if (gamepad1.aWasPressed()) {
+            turretOn = !turretOn;
+        }
 
+        //turret power incrementation
+        if (gamepad1.rightBumperWasPressed()) {
+            turretPower+=0.01;
+            if (turretPower>1.0) {
+                turretPower = 1.0;
+            }
+        }
+        if (gamepad1.leftBumperWasPressed()) {
+            turretPower-=0.01;
+            if (turretPower<0.0) {
+                turretPower = 0.0;
+            }
+        }
+
+
+        //Shooting turns on everything
+        shooting = gamepad1.dpad_up;
+
+        //Reverse the intake
+        reverse = gamepad2.left_trigger_pressed;
+
+        if (reverse) {
+            transfer.setDirection(transferReverseDirection);
+            intake.setDirection(intakeReverseDirection);
+        } else {
+            transfer.setDirection(transferDirection);
+            intake.setDirection(intakeDirection);
+        }
+
+        //If we are shooting run everything
+        if (shooting) {
+            transfer.setDirection(transferDirection);
+            intake.setDirection(transferDirection);
+            transfer.setPower(1.0);
+            intake.setPower(1.0);
+        } else {
+            //transfer is off if we are not shooting
+            transfer.setPower(0.0);
+            //driver 2 can use right or left trigger to power intake
+            //This also handles the edge case that both triggers are pressed at the same time
+            //It will just run in reverse
+            intake.setPower(gamepad2.right_trigger_pressed || gamepad2.left_trigger_pressed? 1.0 : 0 );
+        }
+
+        //Update movement and flywheel
+        follower.update();
+        flywheel.update(turretOn ? 1.0*turretPower*flywheel.maxOmega : 0.0);
 
         //Telemetry
         Pose pose = follower.pose();
@@ -102,61 +170,19 @@ public class main extends OpMode {
         telemetry.addData("Y", pose.y());
         telemetry.addData("Heading", pose.heading());
 
-        //Experimental!
-        //This should theretically always point a servo towards the middle of the feild to its best ability
-        //This kinda assumes that Servo.setPosition(0.0) is the center of the feild
-        //I need to doulbe check field geonetry this is most likely totally wrong
-        //telemetry.addData("Experimental Angle From Center of Feild", CoolMath.coolArctan(72, 72, pose.x(), pose.y()));
-
-
-        if (gamepad1.aWasPressed()) {
-            turretOn = !turretOn;
-        }
-
-        if (gamepad1.rightBumperWasPressed()) {
-            turretPower+=0.05;
-            if (turretPower>1.0) {
-                turretPower = 1.0;
-            }
-        }
-        if (gamepad1.leftBumperWasPressed()) {
-            turretPower-=0.05;
-            if (turretPower<0.0) {
-                turretPower = 0.0;
-            }
-        }
-
-
-        if (gamepad1.dpadUpWasPressed()) {
-            shooting = !shooting;
-        }
-
-        reverse = gamepad2.left_trigger_pressed;
-
-        if (reverse) {
-            transfer.setDirection(DcMotorSimple.Direction.REVERSE);
-            intake.setDirection(DcMotorSimple.Direction.FORWARD);
-        } else {
-            transfer.setDirection(DcMotorSimple.Direction.FORWARD);
-            intake.setDirection(DcMotorSimple.Direction.REVERSE);
-        }
-
-        turret0.setPower(turretOn ? turretPower : 0.0);
-        turret1.setPower(turretOn ? turretPower : 0.0);
-
-        if (shooting) {
-            transfer.setDirection(DcMotorSimple.Direction.FORWARD);
-            intake.setDirection(DcMotorSimple.Direction.REVERSE);
-            transfer.setPower(1.0);
-            intake.setPower(1.0);
-        } else {
-            transfer.setPower(0.0);
-            intake.setPower(gamepad2.right_trigger_pressed || gamepad2.left_trigger_pressed? 0.9 : 0 );
-        }
-
-        telemetry.addData("turretPower", turretPower);
-        telemetry.addData("Shooting", shooting);
-
+        panelsTelemetry.addData("Target Speed (Ticks Per Second)", flywheel.getTarget());
+        panelsTelemetry.addData("Command Speed (Ticks Per Second)", flywheel.getCommand());
+        panelsTelemetry.addData("Current Speed (Ticks Per Second)", flywheel.getVelocity());
+        panelsTelemetry.addData("flywheel0 Speed", flywheel.getVelocity0());
+        panelsTelemetry.addData("flywheel1 Speed", flywheel.getVelocity1());
+        panelsTelemetry.addData("Boost", flywheel.getBoost());
+        panelsTelemetry.addData("Current Dip", flywheel.getCurrentDip());
+        panelsTelemetry.addData("Last Dip", flywheel.getLastDip());
+        panelsTelemetry.addData("Shot Count", flywheel.getShotCount());
+        panelsTelemetry.addData("Flywheel State", flywheel.getState());
+        panelsTelemetry.addData("turretPower", turretPower);
+        panelsTelemetry.addData("Shooting", shooting);
+        panelsTelemetry.update(telemetry);
 
     }
 }

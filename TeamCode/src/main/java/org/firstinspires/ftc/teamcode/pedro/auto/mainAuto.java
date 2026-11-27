@@ -1,9 +1,6 @@
 package org.firstinspires.ftc.teamcode.pedro.auto;
 
-import static com.pedropathing.api.Paths.*;
-
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
@@ -27,14 +24,15 @@ import org.firstinspires.ftc.teamcode.pedro.Flywheel;
 
 import java.util.concurrent.TimeUnit;
 
-@Autonomous(name = "redBasic")
-public class redBasic extends OpMode {
+@Autonomous(name = "mainAuto")
+public class mainAuto extends OpMode {
 
+    //Initialization for Autonomous
     private Follower follower;
-
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
+    //Starting Position
     private final Pose start = poseFactory.of(56.4631, 8.4813, 270);
     private final Pose shoot = poseFactory.of(56.2323, 22.9885, 270);
     private final Pose park = poseFactory.of(13.7241, 94.4762, 89.9307);
@@ -43,12 +41,8 @@ public class redBasic extends OpMode {
     private com.pedropathing.paths.Path startShoot;
     private Path shootPark;
 
-    private DcMotor turret0;
-
-    private DcMotor turret1;
-
-    DcMotor transfer0;
-    DcMotor transfer1;
+    DcMotor transfer;
+    DcMotor intake;
 
     Timer powerUpTimer;
 
@@ -57,12 +51,17 @@ public class redBasic extends OpMode {
     Servo turretServo;
 
     Flywheel flywheel = new Flywheel();
-    private double turretPower = 0.66;
+
+    //Tuned Ideal Power
+    private double turretPower = Constants.turretPower;
+
+    private double turretStartPosition = Constants.turretStartPosition;
 
 
     @Override
     public void init() {
 
+        //Reset the scheduler, initalize the path, initialize the follower, and set the starting pose
         Scheduler.reset();
 
         follower = Constants.create(hardwareMap);
@@ -71,45 +70,49 @@ public class redBasic extends OpMode {
 
         follower.setPose(start);
 
-        turret0 = hardwareMap.get(DcMotor.class, "flywheel0");
-        turret1 = hardwareMap.get(DcMotor.class, "flywheel1");
-        turret0.setDirection(DcMotorSimple.Direction.REVERSE);
-
-        transfer0 = hardwareMap.get(DcMotor.class, "transfer0");
-        transfer1 = hardwareMap.get(DcMotor.class, "transfer1");
-        transfer1.setDirection(DcMotorSimple.Direction.REVERSE);
+        //Intialize the hardware
+        transfer = hardwareMap.get(DcMotor.class, Constants.transfer);
+        intake = hardwareMap.get(DcMotor.class, Constants.intake);
+        transfer.setDirection(Constants.transferDirection);
+        intake.setDirection(Constants.intakeDirection);
 
         turretServo = hardwareMap.get(Servo.class, "turretServo");
-        turretServo.setPosition(0.15);
+        turretServo.setPosition(turretStartPosition);
 
+        //Timers for powering up and shooting
         powerUpTimer = new Timer();
         shootTimer = new Timer();
 
         flywheel.init(hardwareMap);
     }
 
+    //On start we run our auto routine, defined later
     @Override
     public void start() {
         schedule(autoRoutine());
     }
 
+    // In the loop, we keep our flywheel aligned, update the follower, and execute the tasks
     @Override
     public void loop() {
-        turretServo.setPosition(0.15);
+        turretServo.setPosition(turretStartPosition);
         follower.update();
         Scheduler.execute();
     }
 
+    //When we stop, we store our position in data storage
     @Override
     public void stop() {
         DataStorage.autonomousEndPose = follower.pose();
     }
 
+    //We just put all of our paths here
     public void initPaths() {
         startShoot = Paths.line(start, shoot).linear(start, shoot);
         shootPark = Paths.curve(shoot, parkControlPoint, park).tangent();
     }
 
+    //This is our auto routine
     private Command autoRoutine() {
         return sequential(
             follow(follower, startShoot),
@@ -121,13 +124,16 @@ public class redBasic extends OpMode {
 
     private Command powerUp() {
         return Command.build()
+                //On start we power up the flywheel
                 .setStart(() -> {
                     powerUpTimer.reset();
                     flywheel.update(1.0 * turretPower * flywheel.maxOmega);
                 })
+                //Power up until
                 .setExecute(() -> {
                     flywheel.update(1.0 * turretPower * flywheel.maxOmega);
                 })
+                //2 Seconds have elapsed
                 .setDone(() -> {
                     return powerUpTimer.get(TimeUnit.SECONDS) > 2;
                 });
@@ -135,23 +141,25 @@ public class redBasic extends OpMode {
 
     private Command shoot() {
         return Command.build()
+                //Keep our flywheel up to speed and turn on transfer and intake
                 .setStart(() -> {
                     shootTimer.reset();
                     flywheel.update(1.0 * turretPower * flywheel.maxOmega);
-                    transfer0.setPower(0.8);
-                    transfer1.setPower(0.8);
+                    transfer.setPower(1.0);
+                    intake.setPower(1.0);
                 })
+                //Keep it up to speed
                 .setExecute(() -> {
                     flywheel.update(1.0 * turretPower * flywheel.maxOmega);
                 })
+                //We are done after 4 seconds
                 .setDone(() -> {
                     return shootTimer.get(TimeUnit.SECONDS) > 4;
                 })
+                //On Finish, turn off the transfer and intake and flywheel
                 .setEnd(endCondition -> {
-                    turret0.setPower(0.0);
-                    turret1.setPower(0.0);
-                    transfer0.setPower(0.0);
-                    transfer1.setPower(0.0);
+                    transfer.setPower(0.0);
+                    intake.setPower(0.0);
                     flywheel.update(0.0);
                 });
     }
