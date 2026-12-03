@@ -76,8 +76,8 @@ public class mainAuto extends OpMode {
         transfer.setDirection(Constants.transferDirection);
         intake.setDirection(Constants.intakeDirection);
 
-        turretServo = hardwareMap.get(Servo.class, "turretServo");
-        turretServo.setPosition(turretStartPosition);
+        //turretServo = hardwareMap.get(Servo.class, "turretServo");
+        //turretServo.setPosition(turretStartPosition);
 
         //Timers for powering up and shooting
         powerUpTimer = new Timer();
@@ -95,7 +95,7 @@ public class mainAuto extends OpMode {
     // In the loop, we keep our flywheel aligned, update the follower, and execute the tasks
     @Override
     public void loop() {
-        turretServo.setPosition(turretStartPosition);
+        //turretServo.setPosition(turretStartPosition);
         follower.update();
         Scheduler.execute();
     }

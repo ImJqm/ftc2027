@@ -54,9 +54,10 @@ public class Flywheel {
     private int shotCount = 0;
 
     public void init(HardwareMap hardwareMap) {
-        motor0 = hardwareMap.get(DcMotorEx.class, "flywheel0");
-        motor1 = hardwareMap.get(DcMotorEx.class, "flywheel1");
-        motor0.setDirection(DcMotorSimple.Direction.REVERSE);
+        motor0 = hardwareMap.get(DcMotorEx.class, Constants.behindFlywheel);
+        motor1 = hardwareMap.get(DcMotorEx.class, Constants.infrontFlywheel);
+        motor0.setDirection(Constants.behindDirection);
+        motor1.setDirection(Constants.infrontDirection);
 
         motor0.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
