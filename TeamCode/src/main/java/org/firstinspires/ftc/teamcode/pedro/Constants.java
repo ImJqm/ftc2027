@@ -23,6 +23,8 @@ import java.nio.file.Path;
 public class Constants {
 
     //OpMode Constants
+
+    public static final Boolean aim = false;
     public static final String intake = "transfer1";
     public static final DcMotorSimple.Direction intakeDirection = DcMotorSimple.Direction.FORWARD;
     public static final String transfer = "transfer0";

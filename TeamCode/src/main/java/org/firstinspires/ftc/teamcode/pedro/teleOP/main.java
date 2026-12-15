@@ -148,9 +148,9 @@ public class main extends OpMode {
         //If we are shooting run everything
         if (shooting) {
             transfer.setDirection(transferDirection);
-            intake.setDirection(transferDirection);
+            intake.setDirection(intakeDirection);
             transfer.setPower(1.0);
-            intake.setPower(1.0);
+            intake.setPower(0.85);
         } else {
             //transfer is off if we are not shooting
             transfer.setPower(0.0);

@@ -2,6 +2,9 @@ package org.firstinspires.ftc.teamcode.pedro.auto;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.groups.Groups.sequential;
+
+import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
@@ -21,7 +24,9 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.DataStorage;
 import org.firstinspires.ftc.teamcode.pedro.Flywheel;
+import org.firstinspires.ftc.teamcode.pedro.RobotWebServer;
 
+import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 @Autonomous(name = "mainAuto")
@@ -29,6 +34,8 @@ public class mainAuto extends OpMode {
 
     //Initialization for Autonomous
     private Follower follower;
+
+    //RobotWebServer server = new RobotWebServer(8096);
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
@@ -46,7 +53,10 @@ public class mainAuto extends OpMode {
 
     Timer powerUpTimer;
 
+    TelemetryManager panelsTelemetry;
+
     Timer shootTimer;
+    Timer totalTime;
 
     Servo turretServo;
 
@@ -57,6 +67,10 @@ public class mainAuto extends OpMode {
 
     private double turretStartPosition = Constants.turretStartPosition;
 
+    public mainAuto() throws IOException {
+
+    }
+
 
     @Override
     public void init() {
@@ -65,6 +79,8 @@ public class mainAuto extends OpMode {
         Scheduler.reset();
 
         follower = Constants.create(hardwareMap);
+
+        panelsTelemetry = PanelsTelemetry.INSTANCE.getTelemetry();
 
         initPaths();
 
@@ -76,12 +92,13 @@ public class mainAuto extends OpMode {
         transfer.setDirection(Constants.transferDirection);
         intake.setDirection(Constants.intakeDirection);
 
-        //turretServo = hardwareMap.get(Servo.class, "turretServo");
-        //turretServo.setPosition(turretStartPosition);
+        turretServo = hardwareMap.get(Servo.class, "turretServo");
+        turretServo.setPosition(turretStartPosition);
 
         //Timers for powering up and shooting
         powerUpTimer = new Timer();
         shootTimer = new Timer();
+        totalTime = new Timer();
 
         flywheel.init(hardwareMap);
     }
@@ -90,20 +107,31 @@ public class mainAuto extends OpMode {
     @Override
     public void start() {
         schedule(autoRoutine());
+        totalTime.reset();
     }
 
     // In the loop, we keep our flywheel aligned, update the follower, and execute the tasks
     @Override
     public void loop() {
-        //turretServo.setPosition(turretStartPosition);
+        turretServo.setPosition(turretStartPosition);
         follower.update();
         Scheduler.execute();
+        Pose currPose = follower.pose();
+        //server.updateData("Time: " + totalTime.seconds() + "X: " + currPose.x() + " Y:" + currPose.y() + " Heading: " + currPose.heading() + "<br>");
+
+        Pose pose = follower.pose();
+        panelsTelemetry.addData("X", pose.x());
+        panelsTelemetry.addData("Y", pose.y());
+        panelsTelemetry.addData("Heading", pose.heading());
+        panelsTelemetry.update(telemetry);
     }
 
     //When we stop, we store our position in data storage
     @Override
     public void stop() {
+
         DataStorage.autonomousEndPose = follower.pose();
+        Scheduler.reset();
     }
 
     //We just put all of our paths here

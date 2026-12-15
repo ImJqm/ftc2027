@@ -34,6 +34,8 @@ public class encoderTest extends OpMode {
     //Angle offset of the robot, used for resetting feild centric during teleop for mechanum drive
     private double angleOffset = 0.0;
 
+    private double turretTargetPosition = 0.0;
+
     //Whether our turret is on
     boolean turretOn = false;
     //Turret Power
@@ -100,14 +102,6 @@ public class encoderTest extends OpMode {
     @Override
     public void loop() {
 
-        if (gamepad1.right_trigger > 0) {
-            turret.setPower(gamepad1.right_trigger*0.66);
-        } else if (gamepad1.left_trigger > 0) {
-            turret.setPower(gamepad1.left_trigger*-0.66);
-        } else {
-            turret.setPower(0.0);
-        }
-
         // Powers are calculated values for the motors based off of the input we provide
         DrivePowers powers = ManualDrive.fieldCentric(
                 -gamepad2.left_stick_y,
@@ -116,6 +110,18 @@ public class encoderTest extends OpMode {
                 follower.pose().heading(),
                 -angleOffset
         );
+
+        //if (gamepad1.rightTriggerWasPressed()) {
+        //    turretTargetPosition+=0.05*45;
+        //} else if (gamepad1.leftTriggerWasPressed()) {
+        //    turretTargetPosition-=0.05*45;
+        //}
+        //if (turretTargetPosition < -45) {
+        //    turretTargetPosition = -45.0;
+        //} else if (turretTargetPosition > 45.0) {
+        //    turretTargetPosition = 45.0;
+        //}
+
 
         ManualDrive.driveOrHold(follower, powers);
 
@@ -161,7 +167,7 @@ public class encoderTest extends OpMode {
         //If we are shooting run everything
         if (shooting) {
             transfer.setDirection(transferDirection);
-            intake.setDirection(transferDirection);
+            intake.setDirection(intakeDirection);
             transfer.setPower(1.0);
             intake.setPower(1.0);
         } else {
@@ -174,15 +180,24 @@ public class encoderTest extends OpMode {
         }
 
         //Update movement and flywheel
+
+        Pose pose = follower.pose();
         follower.update();
         flywheel.update(turretOn ? 1.0*turretPower*flywheel.maxOmega : 0.0);
+        turretTargetPosition = turret.calculateTarget(pose.x(), pose.y(), pose.heading());
+        //if (gamepad1.right_trigger_pressed || gamepad2.right_trigger_pressed) {
+        //    turret.update(turretTargetPosition);
+        //}
 
         //Telemetry
-        Pose pose = follower.pose();
         panelsTelemetry.addData("X", pose.x());
         panelsTelemetry.addData("Y", pose.y());
-        panelsTelemetry.addData("Heading", pose.heading());
-        panelsTelemetry.addData("Encoder:", turret.getPosition());
+        panelsTelemetry.addData("Heading", pose.heading() * 180 / ( Math.PI));
+        panelsTelemetry.addData("Reference angle to goal", turret.getReferenceAngle(pose.x(), pose.y(), pose.heading()) * 180 / Math.PI);
+        panelsTelemetry.addData("Turrent Current:", turret.getPosition()  * 180 / (Math.PI));
+        panelsTelemetry.addData("Turret Target", turretTargetPosition * 180 / (Math.PI));
+        panelsTelemetry.addData("Turret Error", turret.getOffset(turretTargetPosition) * 180 / (Math.PI));
+        panelsTelemetry.addData("Turret Power", turret.getPower());
         panelsTelemetry.addData("Target Speed (Ticks Per Second)", flywheel.getTarget());
         panelsTelemetry.addData("Command Speed (Ticks Per Second)", flywheel.getCommand());
         panelsTelemetry.addData("Current Speed (Ticks Per Second)", flywheel.getVelocity());
